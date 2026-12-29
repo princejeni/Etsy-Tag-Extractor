@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Etsy Tag & Keyword Extractor",
+  "version": "1.0",
+  "description": "Reveals hidden Etsy product tags and exports data to CSV.",
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*.etsy.com/*"],
+      "js": ["content.js"]
+    }
+  ]
+}
