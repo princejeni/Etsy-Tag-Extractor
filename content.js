@@ -7,38 +7,21 @@ if (window.location.pathname.includes('/listing/')) {
 
   function getEtsyTags() {
     let foundTags = [];
-
-    // 1. Look ONLY inside the main page body (ignore top header/nav menus!)
     const mainArea = document.querySelector('main') || document.body;
-    const tagLinks = mainArea.querySelectorAll(
-      '[data-appears-component-name="listing_tags"] a, .wt-action-group a.wt-action-group__item, a[href*="/market/"]'
-    );
 
-    tagLinks.forEach(el => {
-      // Skip anything inside header/nav
-      if (el.closest('header') || el.closest('nav')) return;
+    // Look for tag pills / related search links inside <main> (ignoring header/nav)
+    const links = mainArea.querySelectorAll('a');
+    links.forEach(el => {
+      if (el.closest('header') || el.closest('nav') || el.closest('footer')) return;
+      const href = el.getAttribute('href') || '';
       const txt = el.innerText.trim();
-      if (txt.length > 1 && txt.length < 45 && !txt.includes('\n') && !txt.includes('$')) {
+
+      // Etsy tag & related search links usually point to /market/, /search?, or /featured/
+      const isTagUrl = href.includes('/market/') || href.includes('/search?q=') || href.includes('ref=l2-');
+      if (isTagUrl && txt.length > 2 && txt.length < 45 && !txt.includes('\n') && !txt.includes('$')) {
         foundTags.push(txt);
       }
     });
-
-    // 2. Fallback: Scan Etsy's embedded JSON scripts for "tags":[...]
-    if (foundTags.length === 0) {
-      document.querySelectorAll('script').forEach(script => {
-        const content = script.textContent || '';
-        const match = content.match(/"tags"\s*:\s*\[(.*?)\]/);
-        if (match && match[1]) {
-          const items = match[1].match(/"([^"]+)"/g);
-          if (items) {
-            items.forEach(item => {
-              const clean = item.replace(/"/g, '').trim();
-              if (clean.length > 1 && clean.length < 45) foundTags.push(clean);
-            });
-          }
-        }
-      });
-    }
 
     return [...new Set(foundTags)].slice(0, 13);
   }
@@ -83,8 +66,11 @@ if (window.location.pathname.includes('/listing/')) {
     const tags = getEtsyTags();
     badge.innerHTML = `
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-        <span style="color: #f1641e; font-weight: bold; font-size: 14px;">Etsy Tag Extractor v1.4</span>
-        <span style="background:#333; padding:2px 6px; border-radius:4px; font-size:11px;">${tags.length}/13 tags</span>
+        <span style="color: #f1641e; font-weight: bold; font-size: 14px;">Etsy Tag Extractor v1.5</span>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <span style="background:#333; padding:2px 6px; border-radius:4px; font-size:11px;">${tags.length}/13 tags</span>
+          <button id="close-etsy-badge" title="Close" style="background:none; border:none; color:#aaa; font-size:16px; cursor:pointer; padding:0 4px;">✕</button>
+        </div>
       </div>
       <div style="margin-bottom: 4px;"><strong>Title:</strong> ${title.slice(0, 52)}...</div>
       <div style="margin-bottom: 8px;"><strong>Price:</strong> ${price}</div>
@@ -96,8 +82,11 @@ if (window.location.pathname.includes('/listing/')) {
       </button>
     `;
 
-    const btn = badge.querySelector('#export-etsy-csv');
-    if (btn) btn.onclick = () => downloadCSV(title, price, tags);
+    const closeBtn = badge.querySelector('#close-etsy-badge');
+    if (closeBtn) closeBtn.onclick = () => badge.remove();
+
+    const exportBtn = badge.querySelector('#export-etsy-csv');
+    if (exportBtn) exportBtn.onclick = () => downloadCSV(title, price, tags);
   }
 
   document.body.appendChild(badge);
