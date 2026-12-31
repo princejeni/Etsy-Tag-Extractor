@@ -6,6 +6,8 @@
   "action": {
     "default_popup": "popup.html"
   },
+  "permissions": ["storage"],
+  "host_permissions": ["https://api.polar.sh/*"],
   "content_scripts": [
     {
       "matches": ["https://*.etsy.com/*"],

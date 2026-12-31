@@ -11,12 +11,49 @@ function downloadCSV(filename, headers, rows) {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+
+  chrome.storage.local.set({
+    lastExport: { file: filename, rows: rows.length, time: new Date().toISOString() }
+  });
 }
 
 const ERRORS = [];
 function safe(label, fn) {
   try { return fn(); }
   catch (e) { ERRORS.push(label + ': ' + e.message); return 'Error'; }
+}
+
+const ORG_ID = 'd07d563c-ae4a-4cd3-90bb-80e5b23b408a';
+const BENEFIT_ID = '1cc15342-0fbd-4478-a130-1a14dc92203e';
+const CHECKOUT_URL = 'https://buy.polar.sh/polar_cl_BFncSXg0NwANtRp1gaygbciUHJJC7dsFbo7h72kRPXR';
+
+async function isPro() {
+  const { licenseKey } = await chrome.storage.local.get('licenseKey');
+  if (!licenseKey) return false;
+  try {
+    const res = await fetch('https://api.polar.sh/v1/customer-portal/license-keys/validate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: licenseKey, organization_id: ORG_ID, benefit_id: BENEFIT_ID })
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return data.status === 'granted';
+  } catch (e) { return false; }
+}
+
+async function getFreeRemaining() {
+  const today = new Date().toISOString().slice(0, 10);
+  const { freeUsage } = await chrome.storage.local.get('freeUsage');
+  if (!freeUsage || freeUsage.date !== today) return 2;
+  return Math.max(0, 2 - freeUsage.count);
+}
+
+async function consumeFreeDownload() {
+  const today = new Date().toISOString().slice(0, 10);
+  const { freeUsage } = await chrome.storage.local.get('freeUsage');
+  const count = (freeUsage && freeUsage.date === today) ? freeUsage.count + 1 : 1;
+  await chrome.storage.local.set({ freeUsage: { date: today, count } });
 }
 
 function makeBadge(titleText) {
@@ -47,7 +84,7 @@ function makeBadge(titleText) {
       'Errors: ' + (ERRORS.join(' | ') || 'none') + '\n\n' +
       'What looked wrong:\n'
     );
-    window.location.href = 'mailto:nnamdijulius@gmail.com?subject=' + subject + '&body=' + body;
+    window.location.href = 'mailto:your@email.com?subject=' + subject + '&body=' + body;
   };
   document.body.appendChild(badge);
   return badge;
@@ -58,13 +95,32 @@ function renderErrors(badge) {
   if (el) el.textContent = ERRORS.length ? ('⚠ ' + ERRORS.join(' | ')) : '';
 }
 
+async function handleDownload(badge, filename, headers, rows) {
+  const pro = await isPro();
+  if (pro) {
+    downloadCSV(filename, headers, rows);
+    return;
+  }
+  const remaining = await getFreeRemaining();
+  if (remaining > 0) {
+    await consumeFreeDownload();
+    downloadCSV(filename, headers, rows);
+    const msg = badge.querySelector('#pro-status');
+    if (msg) {
+      const left = remaining - 1;
+      msg.textContent = left > 0 ? `Free download used. ${left} left today.` : 'No free downloads left today. Upgrade for unlimited.';
+    }
+  } else {
+    window.open(CHECKOUT_URL, '_blank');
+  }
+}
+
 // === LISTING PAGE ===
 if (window.location.pathname.includes('/listing/')) {
   const titleEl = document.querySelector('h1');
   const title = titleEl ? titleEl.innerText.trim() : 'Title not found';
-const priceEl = document.querySelector('[data-buy-box-region="price"] p');
+  const priceEl = document.querySelector('[data-buy-box-region="price"] p');
   const rawPrice = priceEl ? priceEl.innerText.replace('Price:', '').replace(/\s+/g, ' ').trim() : 'Price not found';
-  // Collapse "Now USD 7.25" / "Sale Price USD 7.25" into just "USD 7.25"
   const price = rawPrice.replace(/^(Now|Sale Price)\s*/i, '').replace(/\s{2,}/g, ' ').trim() || 'Price not found';
 
   const getFavourites = () => safe('favourites', () => {
@@ -120,15 +176,21 @@ const priceEl = document.querySelector('[data-buy-box-region="price"] p');
       <div style="margin-bottom:4px;"><strong>Listed:</strong> ${data.age}</div>
       <div style="margin-bottom:10px; font-size:12px; color:#ffd1b3;"><strong>Category:</strong> ${data.category}</div>
       <button id="export-etsy-csv" style="width:100%; background:#f1641e; color:#fff; border:none; padding:9px; border-radius:6px; font-weight:bold; cursor:pointer;">
-        Download CSV (Excel)
+        Download CSV <span id="pro-tag" style="font-size:10px; opacity:0.85;"></span>
       </button>
+      <div id="pro-status" style="font-size:11px; color:#888; text-align:center; margin-top:6px;"></div>
     `;
-    badge.querySelector('#export-etsy-csv').onclick = () => {
-      downloadCSV('etsy-listing-data.csv',
-        ['Title', 'Price', 'Favourites', 'Shop', 'Category', 'Reviews', 'Listing Age', 'URL'],
-        [[data.fullTitle, data.price, data.favourites, data.shop, data.category, data.reviews, data.age, window.location.href]]
-      );
-    };
+    badge.querySelector('#export-etsy-csv').onclick = () => handleDownload(badge,
+      'etsy-listing-data.csv',
+      ['Title', 'Price', 'Favourites', 'Shop', 'Category', 'Reviews', 'Listing Age', 'URL'],
+      [[data.fullTitle, data.price, data.favourites, data.shop, data.category, data.reviews, data.age, window.location.href]]
+    );
+    Promise.all([isPro(), getFreeRemaining()]).then(([pro, remaining]) => {
+      const tag = badge.querySelector('#pro-tag');
+      const status = badge.querySelector('#pro-status');
+      if (tag) tag.textContent = pro ? '· Unlimited' : `· 2 free/day`;
+      if (status) status.textContent = pro ? 'Pro active' : `Free: ${remaining} download(s) left today · Pro $19/mo unlimited`;
+    });
     renderErrors(badge);
   }
   renderUI();
@@ -177,13 +239,21 @@ if (window.location.pathname.startsWith('/search')) {
     badge.querySelector('#etsy-badge-body').innerHTML = `
       <div style="margin-bottom:10px;"><strong>${rows.length}</strong> listings found on this page.</div>
       <button id="export-search-csv" style="width:100%; background:#f1641e; color:#fff; border:none; padding:9px; border-radius:6px; font-weight:bold; cursor:pointer;">
-        Export All to CSV
+        Download All to CSV <span id="pro-tag" style="font-size:10px; opacity:0.85;"></span>
       </button>
+      <div id="pro-status" style="font-size:11px; color:#888; text-align:center; margin-top:6px;"></div>
     `;
-    badge.querySelector('#export-search-csv').onclick = () => {
-      downloadCSV('etsy-search-results.csv', ['Title', 'Shop', 'Price', 'URL'],
-        rows.map(r => [r.title, r.shop, r.price, r.url]));
-    };
+    badge.querySelector('#export-search-csv').onclick = () => handleDownload(badge,
+      'etsy-search-results.csv',
+      ['Title', 'Shop', 'Price', 'URL'],
+      rows.map(r => [r.title, r.shop, r.price, r.url])
+    );
+    Promise.all([isPro(), getFreeRemaining()]).then(([pro, remaining]) => {
+      const tag = badge.querySelector('#pro-tag');
+      const status = badge.querySelector('#pro-status');
+      if (tag) tag.textContent = pro ? '· Unlimited' : `· 2 free/day`;
+      if (status) status.textContent = pro ? 'Pro active' : `Free: ${remaining} download(s) left today · Pro $19/mo unlimited`;
+    });
     renderErrors(badge);
   }
 
