@@ -198,9 +198,9 @@ if (window.location.pathname.includes('/listing/')) {
   const interval = setInterval(() => { renderUI(); if (++checks >= 6) clearInterval(interval); }, 2000);
 }
 
-// === SEARCH RESULTS PAGE ===
-if (window.location.pathname.startsWith('/search')) {
-  const badge = makeBadge('Etsy Search Scanner v1.8');
+// === SEARCH / CATEGORY / MARKET PAGES ===
+if (window.location.pathname.startsWith('/search') || window.location.pathname.startsWith('/c/') || window.location.pathname.startsWith('/market/')) {
+  const badge = makeBadge('Etsy Page Scanner v1.8');
 
   function getCards() {
     const seen = new Set();
