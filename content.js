@@ -84,7 +84,7 @@ function makeBadge(titleText) {
       'Errors: ' + (ERRORS.join(' | ') || 'none') + '\n\n' +
       'What looked wrong:\n'
     );
-    window.location.href = 'mailto:your@email.com?subject=' + subject + '&body=' + body;
+    window.location.href = 'mailto:princejeni01@gmail.com?subject=' + subject + '&body=' + body;
   };
   document.body.appendChild(badge);
   return badge;
