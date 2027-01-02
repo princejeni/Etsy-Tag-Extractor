@@ -20,7 +20,7 @@ async function refreshStatus() {
   statusEl.textContent = 'Pro (checking...)';
   upgradeBtn.style.display = 'none';
   const ok = await validateKey(licenseKey);
-  statusEl.textContent = ok ? 'Pro — active' : 'License invalid';
+  statusEl.textContent = ok ? 'Pro - active' : 'License invalid';
   if (!ok) {
     upgradeBtn.style.display = 'block';
     proBox.style.display = 'block';
